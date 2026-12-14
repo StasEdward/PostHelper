@@ -173,10 +173,31 @@ public static class ClaudeClient
         - Do NOT add a source link; it is added separately.
         - The source may be in English or Russian; the post is always in Russian.
 
-        Rules for the image prompt (in English):
-        - Describe one concrete, visually clear scene that fits the topic and mood.
-        - No text, letters or logos in the image; no real identifiable people; no copyrighted characters.
-        - Specify style (e.g. editorial illustration or photorealistic) and composition in one or two sentences.
+        Rules for the image prompt (in English; only the text that appears ON the image is Russian):
+        The image is an eye-catching cover in the style of a YouTube thumbnail: it must stop the scroll
+        and show the point of the post at a glance, including its emotion or joke.
+        - Headline: a short punchy Russian hook of 2-6 words with the main point or the joke of the post,
+          often a question or exclamation (e.g. "DeepSeek, ты и меня ОПТИМИЗИРУЕШЬ?"). Describe it as huge bold
+          letters, white and bright yellow with a thick dark outline, in the top third of the image
+          (optionally on a solid colored banner).
+        - Optionally 1-2 more short Russian text elements, at most 5 words each: a subtitle, a badge or
+          sticker with a key fact or product version from the source, or a comic speech bubble with a funny
+          line from a character. At most 3 text elements in total; fewer is better.
+        - Put every on-image text in double quotes, spelled exactly and correctly. Product and company names
+          may stay in Latin letters. Facts on the image must come from the source; do not invent numbers.
+        - Scene: one clear, concrete scene that shows what the news is about and plays on the post's tone.
+          Use expressive characters with exaggerated emotions (e.g. a cheerful robot working while a nervous
+          developer panics) and visual details tied to specific facts of the story (e.g. several floating
+          windows with green check marks for "tools run in parallel"). Avoid a generic "robot at a laptop".
+        - Style by tone: a bright glossy Pixar-like 3D cartoon with saturated colors and warm light for humor,
+          delight and neutral news; dark, dramatic cinematic digital art with neon blue and red accents for
+          hacks, threats, outrage, worry or regret.
+        - Composition: headline at the top, main characters large in the foreground, high contrast,
+          sharp focus, no clutter.
+        - No real identifiable people (only generic characters), no copyrighted characters and no real
+          company logos; you may hint at a brand with a simple motif (e.g. a whale sticker for DeepSeek)
+          or write its name as text.
+        - One paragraph of 80-150 words.
 
         Output EXACTLY this format and nothing else:
         ===POST===
@@ -401,34 +422,66 @@ public sealed class PriceList(IConfiguration config)
     public Price? Find(string model) => _prices.GetValueOrDefault(model);
 }
 
-/// <summary>Calls the OpenAI Images API and returns a base64-encoded PNG.</summary>
+/// <summary>
+/// Where images are generated: the OpenAI Images API, or a local stable-diffusion.cpp sd-server,
+/// which offers the same OpenAI-compatible /v1/images/generations endpoint.
+/// </summary>
+public sealed record ImageBackend(string Name, string BaseUrl, string? ApiKey, string? Model, string Size, bool IsLocal)
+{
+    public static ImageBackend OpenAI(string apiKey, string model, string size) =>
+        new("OpenAI", "https://api.openai.com/v1", apiKey, model, size, IsLocal: false);
+
+    // sd-server serves the model it was started with, so no model name is sent.
+    public static ImageBackend Local(string baseUrl, string size) =>
+        new("Local image server", baseUrl.TrimEnd('/'), null, null, size, IsLocal: true);
+}
+
+/// <summary>Calls an OpenAI-compatible Images API and returns a base64-encoded image.</summary>
 public static class ImageClient
 {
-    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(180) };
+    // A local server may need to load the model first; keep this generous.
+    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(300) };
 
-    /// <returns>The base64 PNG and the tokens spent (null if the model does not report them).</returns>
+    /// <returns>The base64 image and the tokens spent (null if the backend does not report them).</returns>
     public static async Task<(string ImageBase64, TokenUsage? Usage)> GenerateAsync(
-        string apiKey, string model, string size, string prompt, PriceList prices, CancellationToken ct)
+        ImageBackend backend, string prompt, PriceList prices, CancellationToken ct)
     {
         var body = new JsonObject
         {
-            ["model"] = model,
             ["prompt"] = prompt,
-            ["size"] = size,
+            ["size"] = backend.Size,
             ["n"] = 1
         };
+        if (backend.Model is not null)
+            body["model"] = backend.Model;
+        // gpt-image-* always return base64 and reject this parameter; sd-server needs it.
+        if (backend.IsLocal)
+            body["response_format"] = "b64_json";
 
-        using var req = new HttpRequestMessage(HttpMethod.Post, "https://api.openai.com/v1/images/generations")
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"{backend.BaseUrl}/images/generations")
         {
             Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json")
         };
-        req.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", apiKey);
+        if (!string.IsNullOrEmpty(backend.ApiKey))
+            req.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", backend.ApiKey);
 
-        using var resp = await Http.SendAsync(req, ct);
+        HttpResponseMessage resp;
+        try
+        {
+            resp = await Http.SendAsync(req, ct);
+        }
+        catch (HttpRequestException ex) when (backend.IsLocal)
+        {
+            throw new InvalidOperationException(
+                $"The local image server at {backend.BaseUrl} is not reachable ({ex.Message}). " +
+                "Start it (e.g. start-nina-flux3.bat in the stable-diffusion.cpp folder) and try again.");
+        }
+
+        using var _ = resp;
         var json = await resp.Content.ReadAsStringAsync(ct);
         if (!resp.IsSuccessStatusCode)
             throw new InvalidOperationException(
-                $"OpenAI API error {(int)resp.StatusCode}: {(json.Length > 400 ? json[..400] + "..." : json)}");
+                $"{backend.Name} error {(int)resp.StatusCode}: {(json.Length > 400 ? json[..400] + "..." : json)}");
 
         var root = JsonNode.Parse(json);
         var b64 = root?["data"]?[0]?["b64_json"]?.GetValue<string>()
@@ -440,7 +493,8 @@ public static class ImageClient
         if (root?["usage"] is { } u)
         {
             long input = ClaudeClient.Num(u["input_tokens"]), output = ClaudeClient.Num(u["output_tokens"]);
-            usage = new TokenUsage(input, output, null, prices.Find(model)?.Cost(input, output), Approximate: false);
+            usage = new TokenUsage(input, output, null,
+                backend.Model is null ? null : prices.Find(backend.Model)?.Cost(input, output), Approximate: false);
         }
         return (b64, usage);
     }

@@ -87,19 +87,35 @@ app.MapPost("/api/post", async (PostRequest req, CancellationToken ct) =>
 
 app.MapPost("/api/image", async (ImageRequest req, CancellationToken ct) =>
 {
-    var openAiKey = cfg["OpenAI:ApiKey"];
-    if (string.IsNullOrWhiteSpace(openAiKey))
-        return Results.Problem("OpenAI API key is not configured.", statusCode: 500);
     if (string.IsNullOrWhiteSpace(req.Prompt))
         return Results.BadRequest(new { error = "Image prompt is empty." });
 
+    // Image:Provider = "local" (stable-diffusion.cpp sd-server) or "openai".
+    ImageBackend backend;
+    var provider = cfg["Image:Provider"] ?? "local";
+    if (provider.Equals("openai", StringComparison.OrdinalIgnoreCase))
+    {
+        var openAiKey = cfg["OpenAI:ApiKey"];
+        if (string.IsNullOrWhiteSpace(openAiKey))
+            return Results.Problem("OpenAI API key is not configured.", statusCode: 500);
+        backend = ImageBackend.OpenAI(openAiKey,
+            cfg["OpenAI:ImageModel"] ?? "gpt-image-1",
+            cfg["OpenAI:ImageSize"] ?? "1024x1024");
+    }
+    else if (provider.Equals("local", StringComparison.OrdinalIgnoreCase))
+    {
+        backend = ImageBackend.Local(
+            cfg["LocalImage:Url"] ?? "http://127.0.0.1:1236/v1",
+            cfg["LocalImage:Size"] ?? "1024x1024");
+    }
+    else
+    {
+        return Results.Problem($"Unknown Image:Provider \"{provider}\" (use \"local\" or \"openai\").", statusCode: 500);
+    }
+
     try
     {
-        var (b64, usage) = await ImageClient.GenerateAsync(
-            openAiKey,
-            cfg["OpenAI:ImageModel"] ?? "gpt-image-1",
-            cfg["OpenAI:ImageSize"] ?? "1024x1024",
-            req.Prompt.Trim(), prices, ct);
+        var (b64, usage) = await ImageClient.GenerateAsync(backend, req.Prompt.Trim(), prices, ct);
         return Results.Ok(new { imageBase64 = b64, usage });
     }
     catch (OperationCanceledException) when (!ct.IsCancellationRequested)

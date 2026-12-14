@@ -14,7 +14,7 @@ for one person.
 
        set Auth__Password=<at least 12 characters>
        set Anthropic__ApiKey=sk-ant-...
-       set OpenAI__ApiKey=sk-...
+       set OpenAI__ApiKey=sk-...   (only with Image:Provider = openai)
 
    or in `appsettings.Local.json` (git-ignored):
 
@@ -50,5 +50,12 @@ for one person.
   counts. It is an estimate from these numbers, not your bill: update them when prices change
   (Anthropic and OpenAI pricing pages). A model without an entry shows tokens only. Haiku 5.5 is
   more expensive for prompts over 100K tokens; this app never sends prompts that long.
-- `OpenAI:ImageModel` / `OpenAI:ImageSize` - image model and size. `gpt-image-1` may require
-  organization verification in the OpenAI console; change the model name if your account differs.
+- `Image:Provider` - where images are generated: `local` (default) or `openai`.
+- `LocalImage:Url` / `LocalImage:Size` - a local stable-diffusion.cpp `sd-server` (OpenAI-compatible
+  API, no key) and the image size. The image has Russian text on it, so the server must run a model
+  whose text encoder handles Cyrillic: `flux3-image-klein` with the Qwen3-VL encoder
+  (`start-nina-flux3.bat`, port 1236) writes it correctly; FLUX.1 dev (T5 encoder) does not.
+  Start the server before generating images.
+- `OpenAI:ImageModel` / `OpenAI:ImageSize` - image model and size when `Image:Provider` is `openai`.
+  `gpt-image-1` may require organization verification in the OpenAI console; change the model name
+  if your account differs.
