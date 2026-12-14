@@ -1,0 +1,20 @@
+# Build output
+bin/
+obj/
+
+# Visual Studio / Rider / VS Code local state (may index file contents, incl. secrets)
+.vs/
+.idea/
+.vscode/
+*.user
+*.suo
+
+# Secrets — never commit
+appsettings.Local.json
+appsettings.*.Local.json
+appsettings.Development.json
+secrets.json
+.env
+.env.*
+*.pfx
+*.key

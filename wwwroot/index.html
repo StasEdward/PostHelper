@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Post Helper</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --text:#1d2129; --muted:#65676b; --accent:#1877f2; --border:#d8dce2; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#18191a; --card:#242526; --text:#e4e6eb; --muted:#9a9da3; --accent:#4599ff; --border:#3a3b3c; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 system-ui, sans-serif; }
+  main { max-width:820px; margin:0 auto; padding:24px 16px 64px; }
+  h1 { font-size:22px; margin:0 0 16px; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:16px; margin-bottom:16px; }
+  label { display:block; font-weight:600; margin:0 0 6px; }
+  textarea, input, select { width:100%; padding:10px; border:1px solid var(--border); border-radius:8px;
+    background:var(--bg); color:var(--text); font:inherit; }
+  textarea { resize:vertical; }
+  .row { display:flex; gap:12px; flex-wrap:wrap; }
+  .row > div { flex:1 1 220px; }
+  .actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; align-items:center; }
+  button, a.btn { padding:9px 16px; border:0; border-radius:8px; background:var(--accent); color:#fff; font:inherit;
+    font-weight:600; cursor:pointer; text-decoration:none; display:inline-block; }
+  button.secondary, a.btn.secondary { background:transparent; color:var(--accent); border:1px solid var(--accent); }
+  button:disabled { opacity:.5; cursor:default; }
+  .muted { color:var(--muted); font-size:13px; }
+  .error { color:#d93025; margin-top:10px; white-space:pre-wrap; }
+  img { max-width:100%; border-radius:8px; display:block; margin-top:12px; }
+  .hidden { display:none; }
+</style>
+</head>
+<body>
+<main>
+  <header style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
+    <h1 style="margin:0">Post Helper</h1>
+    <form method="post" action="/logout"><button class="secondary" type="submit">Sign out</button></form>
+  </header>
+
+  <section class="card">
+    <label for="input">Link or text (English or Russian)</label>
+    <textarea id="input" rows="5" placeholder="https://example.com/article  — or paste the text here"></textarea>
+    <div class="row" style="margin-top:12px">
+      <div>
+        <label for="tone">Tone</label>
+        <select id="tone">
+          <option value="auto">Auto (best fit)</option>
+          <option value="humor">Humor</option>
+          <option value="sarcasm">Sarcasm</option>
+          <option value="regret">Regret</option>
+          <option value="outrage">Outrage</option>
+          <option value="delight">Delight</option>
+          <option value="concern">Concern</option>
+          <option value="neutral">Neutral</option>
+        </select>
+      </div>
+      <div>
+        <label for="model">Model</label>
+        <select id="model"><option value="">Default</option></select>
+      </div>
+      <div>
+        <label for="extra">Extra instructions (optional)</label>
+        <input id="extra" placeholder="e.g. mention my experience with this">
+      </div>
+    </div>
+    <div class="actions">
+      <button id="generate">Generate post and image</button>
+      <span id="status" class="muted"></span>
+    </div>
+    <div id="error" class="error"></div>
+  </section>
+
+  <section id="result" class="card hidden">
+    <label for="post">Post text (editable)</label>
+    <textarea id="post" rows="12"></textarea>
+    <div class="actions">
+      <button id="copy">Copy text</button>
+      <button id="regenText" class="secondary">Rewrite text</button>
+      <span id="copied" class="muted"></span>
+      <span id="textStats" class="muted" style="margin-left:auto"></span>
+    </div>
+
+    <hr style="border:0;border-top:1px solid var(--border);margin:20px 0">
+
+    <label for="imagePrompt">Image prompt (editable, English)</label>
+    <textarea id="imagePrompt" rows="3"></textarea>
+    <div class="actions">
+      <button id="regenImage" class="secondary">Generate image</button>
+      <a id="download" class="btn hidden" download="post-image.png">Download image</a>
+      <span id="imageStats" class="muted" style="margin-left:auto"></span>
+    </div>
+    <img id="preview" class="hidden" alt="Generated image">
+  </section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+let busy = false;
+
+function setBusy(value, message = '') {
+  busy = value;
+  for (const id of ['generate', 'regenText', 'regenImage', 'copy']) $(id).disabled = value;
+  $('status').textContent = message;
+}
+
+const fmt = n => Number(n).toLocaleString('en-US');
+
+// "$0.0012", "≈$0.034" (approximate, e.g. after a fallback); empty when the price is unknown.
+function formatCost(u) {
+  if (u.costUsd == null) return '';
+  const c = Number(u.costUsd);
+  const text = c > 0 && c < 0.0001 ? '<$0.0001'
+    : '$' + c.toFixed(c >= 1 ? 2 : c >= 0.01 ? 3 : 4);
+  return (u.approximate ? '≈' : '') + text;
+}
+
+// "1,234 in / 896 out (thinking 512) tokens · $0.0006"; empty when the API reported no usage.
+function formatUsage(u) {
+  if (!u) return '';
+  const thinking = u.thinking ? ` (thinking ${fmt(u.thinking)})` : '';
+  const cost = formatCost(u);
+  return `${fmt(u.input)} in / ${fmt(u.output)} out${thinking} tokens` + (cost ? ` · ${cost}` : '');
+}
+
+function showError(message) { $('error').textContent = message || ''; }
+
+async function api(path, payload) {
+  const resp = await fetch(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+  if (resp.status === 401) {
+    // Session expired or password changed: go to the sign-in page.
+    location.href = '/login';
+    throw new Error('Signed out. Redirecting to the sign-in page...');
+  }
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw new Error(data.error || data.detail || data.title || `Request failed (${resp.status})`);
+  return data;
+}
+
+async function makeText() {
+  const input = $('input').value.trim();
+  if (!input) throw new Error('Paste a link or text first.');
+  setBusy(true, 'Reading the source and writing the post...');
+  const model = $('model').value;
+  const data = await api('/api/post', { input, tone: $('tone').value, extra: $('extra').value, model });
+  $('post').value = data.post;
+  const used = data.modelUsed || model;
+  const fallback = model && data.modelUsed && data.modelUsed !== model ? ' (fallback)' : '';
+  $('textStats').textContent = [used + fallback, formatUsage(data.usage)].filter(Boolean).join(' · ');
+  $('imagePrompt').value = data.imagePrompt;
+  $('result').classList.remove('hidden');
+}
+
+async function makeImage() {
+  const prompt = $('imagePrompt').value.trim();
+  if (!prompt) throw new Error('Image prompt is empty.');
+  setBusy(true, 'Generating the image (can take up to a minute)...');
+  const data = await api('/api/image', { prompt });
+  const src = 'data:image/png;base64,' + data.imageBase64;
+  $('preview').src = src;
+  $('preview').classList.remove('hidden');
+  $('download').href = src;
+  $('download').classList.remove('hidden');
+  $('imageStats').textContent = formatUsage(data.usage);
+}
+
+async function run(fn) {
+  if (busy) return;
+  showError('');
+  try { await fn(); } catch (e) { showError(e.message); } finally { setBusy(false); }
+}
+
+// Fill the model list from the server; remember the choice in this browser.
+async function loadModels() {
+  try {
+    const resp = await fetch('/api/models');
+    if (resp.status === 401) { location.href = '/login'; return; }
+    const { models, defaultModel } = await resp.json();
+    const select = $('model');
+    select.replaceChildren(...models.map(m => new Option(m.label, m.id)));
+    const saved = localStorage.getItem('model');
+    select.value = models.some(m => m.id === saved) ? saved : defaultModel;
+  } catch {
+    // Keep the "Default" option: the server then uses its configured model.
+  }
+}
+$('model').onchange = () => localStorage.setItem('model', $('model').value);
+loadModels();
+
+$('generate').onclick =() => run(async () => { await makeText(); await makeImage(); });
+$('regenText').onclick = () => run(makeText);
+$('regenImage').onclick = () => run(makeImage);
+$('copy').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText($('post').value);
+    $('copied').textContent = 'Copied';
+    setTimeout(() => $('copied').textContent = '', 1500);
+  } catch { showError('Clipboard access was denied. Select the text and copy it manually.'); }
+};
+</script>
+</body>
+</html>
