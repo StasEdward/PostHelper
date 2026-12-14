@@ -9,7 +9,7 @@ for one person.
 
 ## Run locally
 
-1. Install the .NET 9 SDK or newer.
+1. Install the .NET 10 SDK or newer.
 2. Provide the password and API keys, either as environment variables:
 
        set Auth__Password=<at least 12 characters>
