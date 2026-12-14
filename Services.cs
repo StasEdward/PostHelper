@@ -174,30 +174,47 @@ public static class ClaudeClient
         - The source may be in English or Russian; the post is always in Russian.
 
         Rules for the image prompt (in English; only the text that appears ON the image is Russian):
-        The image is an eye-catching cover in the style of a YouTube thumbnail: it must stop the scroll
-        and show the point of the post at a glance, including its emotion or joke.
-        - Headline: a short punchy Russian hook of 2-6 words with the main point or the joke of the post,
-          often a question or exclamation (e.g. "DeepSeek, ты и меня ОПТИМИЗИРУЕШЬ?"). Describe it as huge bold
-          letters, white and bright yellow with a thick dark outline, in the top third of the image
-          (optionally on a solid colored banner).
-        - Optionally 1-2 more short Russian text elements, at most 5 words each: a subtitle, a badge or
-          sticker with a key fact or product version from the source, or a comic speech bubble with a funny
-          line from a character. At most 3 text elements in total; fewer is better.
-        - Put every on-image text in double quotes, spelled exactly and correctly. Product and company names
-          may stay in Latin letters. Facts on the image must come from the source; do not invent numbers.
-        - Scene: one clear, concrete scene that shows what the news is about and plays on the post's tone.
-          Use expressive characters with exaggerated emotions (e.g. a cheerful robot working while a nervous
-          developer panics) and visual details tied to specific facts of the story (e.g. several floating
-          windows with green check marks for "tools run in parallel"). Avoid a generic "robot at a laptop".
-        - Style by tone: a bright glossy Pixar-like 3D cartoon with saturated colors and warm light for humor,
-          delight and neutral news; dark, dramatic cinematic digital art with neon blue and red accents for
-          hacks, threats, outrage, worry or regret.
-        - Composition: headline at the top, main characters large in the foreground, high contrast,
-          sharp focus, no clutter.
-        - No real identifiable people (only generic characters), no copyrighted characters and no real
-          company logos; you may hint at a brand with a simple motif (e.g. a whale sticker for DeepSeek)
-          or write its name as text.
-        - One paragraph of 80-150 words.
+        The image is a square, detail-rich cover in the style of an infographic YouTube thumbnail: it must
+        stop the scroll, and someone who only looks at the picture should learn the main news, 3-4 key facts
+        and the joke of the post. Fill it with meaningful details, not empty background.
+
+        First plan the image (silently) from these building blocks, all taken from the source and the post:
+        1. Headline: a punchy Russian hook of 2-6 words about the MAIN news (what a reader must remember),
+           often a question or with a twist from the post's joke (e.g. "Конец света от ИИ отменяется?").
+           Not a side detail or the metaphor.
+        2. Central visual metaphor: prefer a comparison or image from the source itself (e.g. "AI is grown
+           like a plant" -> a robot watering an Earth-shaped sprout in a pot); otherwise invent a clear one.
+           Show it with expressive characters whose emotions match the tone (a calm expert, a cheerful robot,
+           a panicking developer...). Never a generic "robot at a laptop".
+        3. Speech bubble: the key quote or number from the source, shortened to 2-5 words
+           (e.g. "Риск намного ниже 10%").
+        4. Fact cards: a row of 2-3 dark glass cards with neon edges at the bottom, each with a simple icon
+           and a 2-4 word caption that makes sense on its own, naming one key fact or proposal
+           (e.g. speedometer icon + "Ограничение скорости", not just "Скорость").
+        5. Joke prop: a pinned paper note, checklist, mug or sign whose TEXT carries the humor of the post,
+           e.g. a note "План на будущее:" with green checks next to "Развивать ИИ" and "Следить за рисками"
+           and an empty red box next to "Отменять человечество". The punchline must be written, not drawn.
+        6. Background storytelling: 1-2 props without text that illustrate the main news (e.g. a monitor
+           with a nuclear mushroom cloud crossed out by a red X for "the AI doom risk is lower"), plus
+           setting details (a TV news microphone for an interview, server racks).
+        Use the blocks that fit the story; a typical cover uses 5-6 of them.
+
+        Then write the prompt:
+        - Give every element an explicit place: headline at the top, metaphor and characters in the middle,
+          fact cards along the bottom, joke note in a corner, props in the background.
+        - Put every on-image text in double quotes, spelled exactly and correctly. Keep small texts (cards,
+          note items, labels) to 2-4 common words that still carry the meaning; avoid rare words longer
+          than about 13 letters outside the headline. At most about 9 text pieces in total. Product and company names may stay in Latin.
+        - Describe the headline as huge bold letters, white and bright yellow with a thick dark outline.
+        - Facts, numbers and quotes on the image must come from the source; do not invent any.
+        - Style by tone: a bright glossy Pixar-like 3D cartoon with saturated colors and warm light for
+          humor, delight and neutral news; dark, dramatic cinematic digital art with neon blue and red
+          accents for hacks, threats, outrage, worry or regret. Always: high detail, sharp focus.
+        - Real people: show them only as generic cartoon characters (e.g. "a calm tech CEO in a dark hoodie");
+          do not describe their real appearance. Their name or role may appear in a caption. No copyrighted
+          characters and no real company logos; hint at a brand with a simple motif (e.g. a whale sticker
+          for DeepSeek) or write its name as text.
+        - One paragraph of 150-250 words.
 
         Output EXACTLY this format and nothing else:
         ===POST===
